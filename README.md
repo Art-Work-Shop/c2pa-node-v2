@@ -1,5 +1,23 @@
 # C2PA Node.js library
 
+## Validation reliability note (JSON assertion handling fix)
+
+This repository includes a fix for incorrect assertion-kind routing in the Node-to-Rust builder bridge.
+
+What was wrong:
+- When calling `Builder.addAssertion(..., "Json")`, JSON assertions were incorrectly routed to the CBOR assertion path in Rust.
+- That coercion could change how assertion payloads were represented in the manifest store, and could contribute to unexpected verification behavior in downstream validators.
+
+What is fixed:
+- JSON assertions are now routed to Rust `add_assertion_json`.
+- CBOR assertions (or omitted kind) continue to use Rust `add_assertion`.
+- Unsupported kinds now fail fast with a clear error instead of silently coercing to a different format.
+
+Why this improves validation/verification:
+- Assertion data format now matches the requested kind at sign time.
+- Manifest assertion encoding is stable and explicit, reducing format drift between signer output and validator expectations.
+- In local end-to-end tests, this removes a class of false verification failures tied to assertion handling and allows valid artifacts to verify correctly (with only expected trust-profile warnings when trust is enabled).
+
 The [c2pa-node-v2](https://github.com/contentauth/c2pa-node-v2) repository implements a Node.js API that can:
 - Read and validate C2PA data from media files in supported formats.
 - Add signed manifests to media files in supported formats.
