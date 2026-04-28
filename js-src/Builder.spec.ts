@@ -470,11 +470,15 @@ describe("Builder", () => {
       const manifest = reader!.json();
 
       // Check that our specific JSON assertion doesn't have escaped characters
-      const activeManifest = manifest.manifests[manifest.active_manifest!];
+      const activeManifest = manifest.active_manifest
+        ? manifest.manifests?.[manifest.active_manifest]
+        : undefined;
+      expect(activeManifest).toBeDefined();
       const fingerprintAssertionData = activeManifest?.assertions?.find(
         (a: any) => a.label === "org.contentauth.fingerprint",
       );
       expect(fingerprintAssertionData).toBeDefined();
+      expect(fingerprintAssertionData?.kind).toBe("Json");
       expect(fingerprintAssertionData?.data).toEqual({
         alg: "sha256",
         blocks: [

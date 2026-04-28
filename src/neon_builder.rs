@@ -123,23 +123,36 @@ impl NeonBuilder {
 
         let mut builder = rt.block_on(async { this.builder.lock().await });
 
-        if let Some("Json") = assertion_kind.as_deref() {
-            // For Json, expect the assertion as a string (JSON) and parse it
-            let assertion_str = cx.argument::<JsString>(1)?.value(&mut cx);
-            let assertion: serde_json::Value = serde_json::from_str(&assertion_str)
-                .or_else(|err| cx.throw_error(format!("Invalid JSON: {}", err)))?;
-            builder
-                .add_assertion(&label, &assertion)
-                .or_else(|err| cx.throw_error(err.to_string()))?;
-        } else {
-            // For Cbor/Binary/Uri, expect the assertion as an object and serialize to CBOR
-            let assertion_obj = cx.argument::<JsValue>(1)?;
-            let assertion: serde_json::Value = neon_serde4::from_value(&mut cx, assertion_obj)
-                .or_else(|err| cx.throw_error(err.to_string()))?;
-            builder
-                .add_assertion(&label, &assertion)
-                .or_else(|err| cx.throw_error(err.to_string()))?;
-        };
+        match assertion_kind.as_deref() {
+            Some("Json") => {
+                let assertion_value = cx.argument::<JsValue>(1)?;
+                let assertion: serde_json::Value =
+                    if let Ok(assertion_str) = assertion_value.downcast::<JsString, _>(&mut cx) {
+                        serde_json::from_str(&assertion_str.value(&mut cx))
+                            .or_else(|err| cx.throw_error(format!("Invalid JSON: {}", err)))?
+                    } else {
+                        neon_serde4::from_value(&mut cx, assertion_value)
+                            .or_else(|err| cx.throw_error(err.to_string()))?
+                    };
+
+                builder
+                    .add_assertion_json(&label, &assertion)
+                    .or_else(|err| cx.throw_error(err.to_string()))?;
+            }
+            Some("Cbor") | None => {
+                let assertion_obj = cx.argument::<JsValue>(1)?;
+                let assertion: serde_json::Value = neon_serde4::from_value(&mut cx, assertion_obj)
+                    .or_else(|err| cx.throw_error(err.to_string()))?;
+                builder
+                    .add_assertion(&label, &assertion)
+                    .or_else(|err| cx.throw_error(err.to_string()))?;
+            }
+            Some(kind) => {
+                return cx.throw_error(format!(
+                    "Unsupported assertion kind '{kind}'. Supported kinds are 'Cbor' and 'Json'.",
+                ));
+            }
+        }
 
         Ok(cx.undefined())
     }
